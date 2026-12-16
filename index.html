@@ -36,12 +36,17 @@ nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);display:flex;j
 nav button{flex:1;max-width:140px;background:none;color:var(--mute)}
 nav .on{background:var(--soft);color:var(--ink)}
 .quem{display:flex;gap:8px;margin-top:12px}.quem button{flex:1;background:#ffffff26;color:#fff}.quem .on{background:#fff;color:#08505c}
+#entrar{position:fixed;inset:0;background:var(--bg);z-index:9;display:flex;align-items:center;justify-content:center;padding:16px}#entrar .card{width:100%;max-width:400px}
 #fundo{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;justify-content:center;z-index:5}
 #folha{background:var(--card);width:100%;max-width:430px;max-height:88%;overflow:auto;border-radius:26px 26px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px))}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<div id="entrar" hidden><div class="card"><h2>Entrar na agenda</h2>
+<input id="email" type="email" placeholder="E-mail da família" aria-label="E-mail" autocomplete="username">
+<input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password">
+<button class="main full" id="btEntrar">Entrar</button><p id="eentrar" role="status"></p></div></div>
 <div id="app">
 <header><h1>🎣 Agenda de pescaria</h1><p id="status">Carregando…</p><div class="quem"><button data-quem="pai" class="on">Pai</button><button data-quem="tio">Tio</button></div></header>
 
@@ -81,7 +86,11 @@ nav .on{background:var(--soft);color:var(--ink)}
 <p id="erro" role="status"></p>
 <button class="full" id="fechar">Fechar</button>
 </div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
+// PREENCHA com os dados do seu projeto no Supabase
+const SUPABASE_URL='https://nkbpclwjiktokrfvtnyk.supabase.co';
+const SUPABASE_CHAVE='sb_publishable__Ezkh0HH4GNCOp52x3V7hw_hM5M3-ZU';
 const $=id=>document.getElementById(id);
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const SEM=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -134,16 +143,33 @@ function abrirDia(k){
   dados[k]?folha(t,false,texto(k,dados[k]),true):folha(t,true,'',false);
 }
 
-async function salvar(k,nome){
-  try{
-    const q=quem;
-    if(col){const c=col[q];nome?await c.doc(k).set({nome}):await c.doc(k).delete()}
-    nome?todas[q][k]=nome:delete todas[q][k];
-    if(!col)localStorage.setItem(CAMINHO[q],JSON.stringify(todas[q]));
-    desenha();return true;
-  }catch(e){$('erro').textContent='Não foi possível salvar. Tente de novo.';return false}
+let banco=null;
+async function carregar(){
+  const {data,error}=await banco.from('agenda').select('quem,dia,nome');
+  if(error){$('status').textContent='Sem conexão com a agenda. Tentando de novo…';return false}
+  todas.pai={};todas.tio={};data.forEach(x=>todas[x.quem][x.dia]=x.nome);
+  dados=todas[quem];pronto=true;desenha();return true;
 }
-
+async function salvar(k,nome){
+  const q=quem,t=banco.from('agenda');
+  const {error}=nome?await t.insert({quem:q,dia:k,nome}):await t.delete().eq('quem',q).eq('dia',k);
+  if(error){
+    await carregar();
+    $('erro').textContent=error.code==='23505'?'Outra pessoa acabou de marcar este dia.':'Não foi possível salvar. Confira a internet.';
+    return false;
+  }
+  nome?todas[q][k]=nome:delete todas[q][k];
+  desenha();return true;
+}
+async function levarAntigas(){
+  for(const q in todas){
+    let v={};try{v=JSON.parse(localStorage.getItem(CAMINHO[q]))||{}}catch(e){}
+    const linhas=Object.entries(v).map(([dia,nome])=>({quem:q,dia,nome}));
+    if(!linhas.length)continue;
+    const {error}=await banco.from('agenda').upsert(linhas,{onConflict:'quem,dia',ignoreDuplicates:true});
+    if(!error)localStorage.removeItem(CAMINHO[q]);
+  }
+}
 async function marcar(){
   pararMic();
   const k=sel,n=$('nome').value.trim();
@@ -218,20 +244,25 @@ document.querySelectorAll('[data-quem]').forEach(b=>b.onclick=()=>{
   desenha();
 });
 desenha();
+async function abrirAgenda(){
+  $('entrar').hidden=true;col=true;
+  await levarAntigas();await carregar();
+  setInterval(carregar,15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)carregar()});
+}
 (async()=>{
-  const db=window.claude&&await window.claude.use('db');
-  if(!db){
-    for(const q in todas){try{todas[q]=JSON.parse(localStorage.getItem(CAMINHO[q]))||{}}catch(e){}}
-    dados=todas[quem];pronto=true;return desenha();
-  }
-  col={};const lidas=new Set();
-  for(const q in todas){
-    col[q]=db.collection(CAMINHO[q]);
-    col[q].onSnapshot(s=>{
-      todas[q]={};s.docs.forEach(d=>todas[q][d.id]=d.data().nome);
-      dados=todas[quem];lidas.add(q);pronto=lidas.size===2;desenha();
-    },()=>$('status').textContent='Não carregou. Recarregue a página.');
-  }
+  if(!window.supabase||SUPABASE_URL.startsWith('COLE'))return $('status').textContent='Falta configurar o Supabase no arquivo.';
+  banco=window.supabase.createClient(SUPABASE_URL,SUPABASE_CHAVE);
+  const {data}=await banco.auth.getSession();
+  if(data.session)return abrirAgenda();
+  $('entrar').hidden=false;
+  $('btEntrar').onclick=async()=>{
+    $('btEntrar').disabled=true;
+    const {error}=await banco.auth.signInWithPassword({email:$('email').value.trim(),password:$('senha').value});
+    $('btEntrar').disabled=false;
+    if(error)return $('eentrar').textContent='Não entrou. Confira o e-mail, a senha e a internet.';
+    abrirAgenda();
+  };
 })();
 </script>
 </body>
