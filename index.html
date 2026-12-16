@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agenda de pescaria</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef6f5;--card:#fff;--ink:#0d2b33;--mute:#587279;--water:#0b6b77;--deep:#08505c;--on:#fff;--buoy:#d9541a;--soft:#dceeec;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#071a20;--card:#0f2d36;--ink:#e8f5f3;--mute:#98babd;--water:#63cdc9;--deep:#0c3d48;--on:#052027;--buoy:#ff9257;--soft:#17414a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#071a20;--card:#0f2d36;--ink:#e8f5f3;--mute:#98babd;--water:#63cdc9;--deep:#0c3d48;--on:#052027;--buoy:#ff9257;--soft:#17414a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Bricolage Grotesque',system-ui,sans-serif}
+#app{max-width:430px;margin:auto;padding:14px 14px 96px}
+header{background:var(--deep);color:#fff;border-radius:24px;padding:18px}
+h1{margin:0;font-size:1.6rem}
+header p{margin:4px 0 0;opacity:.85}
+h2{margin:0;font-size:1.2rem}
+.card{background:var(--card);border-radius:22px;padding:14px;margin-top:12px}
+button,input,textarea,.btn{font:inherit;color:var(--ink);border:0;border-radius:14px;background:var(--soft);padding:13px}
+button,.btn{cursor:pointer;font-weight:700;text-decoration:none;text-align:center}
+.main{background:var(--water);color:var(--on)}
+.full{display:block;width:100%;margin-top:10px}
+input,textarea,select{width:100%;margin-top:10px}
+select{font:inherit;color:var(--ink);background:var(--soft);border:0;border-radius:14px;padding:13px}
+.mes{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.mes button{width:48px;padding:10px 0}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+.grid small{color:var(--mute)}
+.grid button{aspect-ratio:1;padding:0;min-width:0;border-radius:50%}
+.grid .busy{background:var(--buoy);color:var(--on)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.item small{display:block;color:var(--mute)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);display:flex;justify-content:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));gap:6px}
+nav button{flex:1;max-width:140px;background:none;color:var(--mute)}
+nav .on{background:var(--soft);color:var(--ink)}
+.quem{display:flex;gap:8px;margin-top:12px}.quem button{flex:1;background:#ffffff26;color:#fff}.quem .on{background:#fff;color:#08505c}
+#fundo{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;justify-content:center;z-index:5}
+#folha{background:var(--card);width:100%;max-width:430px;max-height:88%;overflow:auto;border-radius:26px 26px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px))}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>🎣 Agenda de pescaria</h1><p id="status">Carregando…</p><div class="quem"><button data-quem="pai" class="on">Pai</button><button data-quem="tio">Tio</button></div></header>
+
+<section id="t-cal">
+<div class="card">
+<div class="mes"><button id="ant" aria-label="Mês anterior">‹</button><h2 id="titulo"></h2><button id="prox" aria-label="Próximo mês">›</button></div>
+<div class="grid" id="grade"></div>
+</div>
+<p style="text-align:center;color:var(--mute)">Toque num dia para marcar. Laranja é dia ocupado.</p>
+</section>
+
+<section id="t-lista" hidden>
+<div class="card"><h2>Clientes do mês</h2>
+<select id="mesEnvio" aria-label="Mês para enviar"></select>
+<button class="main full" id="enviarMes">Mandar marcados do mês</button></div>
+<div id="lista"></div>
+<button class="main full" id="agenda">Mandar agenda</button>
+</section>
+
+<section id="t-livres" hidden>
+<div class="card"><h2>Dias livres</h2>
+<button class="main full" id="livresMes"></button>
+<button class="full" id="livresTodos">De todos os meses</button></div>
+</section>
+</div>
+
+<nav>
+<button data-aba="cal" class="on">📅 Calendário</button>
+<button data-aba="lista">📋 Marcados</button>
+<button data-aba="livres">✅ Livres</button>
+</nav>
+
+<div id="fundo" hidden><div id="folha" role="dialog" aria-modal="true">
+<h2 id="ftitulo"></h2>
+<div id="form"><input id="nome" placeholder="Nome do cliente" aria-label="Nome do cliente"><button class="full" id="mic" type="button" hidden>🎤 Falar o nome</button><p id="dica">Para falar o nome, toque no campo e use o microfone 🎤 do teclado.</p><button class="main full" id="marcar">Marcar dia</button></div>
+<div id="saida"><textarea id="msg" rows="7" aria-label="Mensagem"></textarea><a class="btn main full" id="zap" target="_blank" rel="noopener">Enviar no WhatsApp</a><button class="full" id="copiar">Copiar mensagem</button><button class="full" id="desmarcar">Desmarcar este dia</button></div>
+<p id="erro" role="status"></p>
+<button class="full" id="fechar">Fechar</button>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const SEM=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const pad=n=>String(n).padStart(2,'0');
+const key=(m,d)=>`2027-${pad(m+1)}-${pad(d)}`;
+const br=k=>k.slice(8)+'/'+k.slice(5,7);
+const sem=k=>SEM[new Date(k+'T12:00').getDay()];
+const dias=m=>new Date(2027,m+1,0).getDate();
+const todas={pai:{},tio:{}},CAMINHO={pai:'agenda',tio:'agenda_tio'},NOME={pai:'Pai',tio:'Tio'};
+let quem='pai',dados=todas.pai,col=null,pronto=false,mes=0,sel=null;
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+
+function status(){$('status').textContent='Agenda do '+NOME[quem].toLowerCase()+': '+Object.keys(dados).length+' dia(s) marcado(s)'+(col?'':', salva só neste aparelho')}
+function desenha(){
+  if(pronto)status();
+  $('agenda').textContent='Mandar agenda para meu '+NOME[quem].toLowerCase();
+  $('titulo').textContent=MESES[mes]+' 2027';
+  $('livresMes').textContent='De '+MESES[mes].toLowerCase();
+  const g=$('grade');g.textContent='';
+  ['D','S','T','Q','Q','S','S'].forEach(s=>g.append(el('small',s)));
+  for(let v=new Date(2027,mes,1).getDay();v>0;v--)g.append(el('span'));
+  for(let d=1;d<=dias(mes);d++){
+    const k=key(mes,d),b=el('button',d,dados[k]?'busy':'');
+    b.setAttribute('aria-label',br(k)+(dados[k]?', marcado para '+dados[k]:', livre'));
+    b.onclick=()=>abrirDia(k);g.append(b);
+  }
+  const l=$('lista');l.textContent='';
+  const ks=Object.keys(dados).sort();
+  if(!ks.length)l.append(el('div','Ninguém marcado ainda. Toque num dia no calendário.','card'));
+  ks.forEach(k=>{
+    const c=el('div','','card item'),t=el('div'),b=el('button','Abrir');
+    t.append(el('strong',dados[k]),el('small',`${br(k)}, ${sem(k)}`));
+    b.onclick=()=>abrirDia(k);c.append(t,b);l.append(c);
+  });
+}
+
+function folha(titulo,form,msg,podeDesmarcar){
+  $('ftitulo').textContent=NOME[quem]+': '+titulo;$('erro').textContent='';
+  $('form').hidden=!form;$('saida').hidden=!msg;$('desmarcar').hidden=!podeDesmarcar;
+  $('desmarcar').textContent='Desmarcar este dia';$('copiar').textContent='Copiar mensagem';
+  if(msg){$('msg').value=msg;zap()}
+  $('fundo').hidden=false;
+}
+const zap=()=>$('zap').href='https://wa.me/?text='+encodeURIComponent($('msg').value);
+const texto=(k,n)=>`${NOME[quem]}, pescaria marcada!\nCliente: ${n}\nDia: ${br(k)} (${sem(k)})`;
+function abrirDia(k){
+  if(!pronto)return;
+  sel=k;$('nome').value='';pararMic();
+  const t=`${br(k)}, ${sem(k)}`;
+  dados[k]?folha(t,false,texto(k,dados[k]),true):folha(t,true,'',false);
+}
+
+async function salvar(k,nome){
+  try{
+    const q=quem;
+    if(col){const c=col[q];nome?await c.doc(k).set({nome}):await c.doc(k).delete()}
+    nome?todas[q][k]=nome:delete todas[q][k];
+    if(!col)localStorage.setItem(CAMINHO[q],JSON.stringify(todas[q]));
+    desenha();return true;
+  }catch(e){$('erro').textContent='Não foi possível salvar. Tente de novo.';return false}
+}
+
+async function marcar(){
+  pararMic();
+  const k=sel,n=$('nome').value.trim();
+  if(!n)return $('erro').textContent='Escreva o nome do cliente.';
+  if(dados[k])return $('erro').textContent='Este dia já está marcado para '+dados[k]+'.';
+  if(await salvar(k,n))folha('marcado, mande a mensagem',false,texto(k,n),true);
+}
+function livres(qual){
+  if(!pronto)return;
+  folha('Dias livres',false,`Dias livres para pescaria com meu ${NOME[quem].toLowerCase()} em 2027:\n`+MESES.map((n,i)=>{
+    if(qual!==null&&qual!==i)return '';
+    const l=[];for(let d=1;d<=dias(i);d++)if(!dados[key(i,d)])l.push(d);
+    return `${n}: ${l.join(', ')||'lotado'}`;
+  }).filter(Boolean).join('\n'),false);
+}
+
+$('marcar').onclick=marcar;
+$('nome').onkeydown=e=>{if(e.key==='Enter')marcar()};
+$('msg').oninput=zap;
+$('copiar').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('msg').value);$('copiar').textContent='Copiada ✓'}
+  catch(e){$('msg').select();$('copiar').textContent='Selecionada, copie'}
+};
+$('desmarcar').onclick=async()=>{
+  if($('desmarcar').textContent!=='Toque de novo para confirmar')return $('desmarcar').textContent='Toque de novo para confirmar';
+  const k=sel,n=dados[k];
+  if(await salvar(k,null))folha('Desmarcado',false,`${NOME[quem]}, desmarcou: ${n}, dia ${br(k)} (${sem(k)}). O dia ficou livre.`,false);
+};
+$('agenda').onclick=()=>{
+  if(!pronto)return;
+  const ks=Object.keys(dados).sort();
+  folha('agenda completa',false,ks.length?NOME[quem]+', segue a agenda:\n'+ks.map(k=>`${br(k)} (${sem(k)}): ${dados[k]}`).join('\n'):NOME[quem]+', ainda não tem ninguém marcado em 2027.',false);
+};
+MESES.forEach((n,i)=>{const o=el('option',n+' 2027');o.value=i;$('mesEnvio').append(o)});
+$('enviarMes').onclick=()=>{
+  if(!pronto)return;
+  const m=+$('mesEnvio').value,ks=Object.keys(dados).filter(k=>+k.slice(5,7)===m+1).sort();
+  const t=ks.length?`${NOME[quem]}, clientes marcados em ${MESES[m].toLowerCase()}:\n`+ks.map(k=>`${br(k)} (${sem(k)}): ${dados[k]}`).join('\n'):`${NOME[quem]}, não tem ninguém marcado em ${MESES[m].toLowerCase()}.`;
+  folha('clientes de '+MESES[m].toLowerCase(),false,t,false);
+};
+$('livresMes').onclick=()=>livres(mes);
+$('livresTodos').onclick=()=>livres(null);
+$('ant').onclick=()=>{mes=(mes+11)%12;desenha()};
+$('prox').onclick=()=>{mes=(mes+1)%12;desenha()};
+$('fechar').onclick=()=>{pararMic();$('fundo').hidden=true};
+let voz=null,ouvindo=false,finais=[];
+const limpa=t=>t.replace(/[.,!?]+$/,'').trim();
+function pararMic(){if(voz&&ouvindo)voz.stop().catch(()=>{})}
+(()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return;
+  const rec=new SR();rec.lang='pt-BR';rec.interimResults=true;
+  const botao=t=>{ouvindo=t;$('mic').textContent=t?'⏹ Ouvindo… toque para parar':'🎤 Falar o nome'};
+  voz={stop:async()=>rec.abort()};
+  $('mic').hidden=false;$('dica').hidden=true;
+  rec.onresult=e=>$('nome').value=limpa([...e.results].map(r=>r[0].transcript).join(' '));
+  rec.onend=()=>botao(false);
+  rec.onerror=e=>{if(e.error!=='aborted')$('erro').textContent='Não consegui usar o microfone. Use o do teclado.'};
+  $('mic').onclick=()=>{
+    if(ouvindo)return rec.stop();
+    $('erro').textContent='';
+    try{rec.start();botao(true)}catch(e){$('erro').textContent='Não consegui usar o microfone. Use o do teclado.'}
+  };
+})();
+document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-aba]').forEach(o=>{o.classList.toggle('on',o===b);$('t-'+o.dataset.aba).hidden=o!==b});
+});
+
+document.querySelectorAll('[data-quem]').forEach(b=>b.onclick=()=>{
+  quem=b.dataset.quem;dados=todas[quem];
+  document.querySelectorAll('[data-quem]').forEach(o=>o.classList.toggle('on',o===b));
+  desenha();
+});
+desenha();
+(async()=>{
+  const db=window.claude&&await window.claude.use('db');
+  if(!db){
+    for(const q in todas){try{todas[q]=JSON.parse(localStorage.getItem(CAMINHO[q]))||{}}catch(e){}}
+    dados=todas[quem];pronto=true;return desenha();
+  }
+  col={};const lidas=new Set();
+  for(const q in todas){
+    col[q]=db.collection(CAMINHO[q]);
+    col[q].onSnapshot(s=>{
+      todas[q]={};s.docs.forEach(d=>todas[q][d.id]=d.data().nome);
+      dados=todas[quem];lidas.add(q);pronto=lidas.size===2;desenha();
+    },()=>$('status').textContent='Não carregou. Recarregue a página.');
+  }
+})();
+</script>
+</body>
+</html>
